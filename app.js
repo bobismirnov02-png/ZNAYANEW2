@@ -20,12 +20,13 @@
     {id:'chemistry',label:'Химия',color:'#5f82c9'},
     {id:'history-law',label:'История на държавата и правото',color:'#8a78b7'},
     {id:'theory-law',label:'Обща теория на правото',color:'#c28b58'},
-    {id:'human-action',label:'Човешко действие (икономика)',color:'#6f8ea0'}
+    {id:'human-action',label:'Човешко действие (икономика)',color:'#6f8ea0'},
+    {id:'higher-math',label:'Висша математика',color:'#b477d1'}
   ];
   const SUBJECT_MAP=Object.fromEntries(SUBJECTS.map(s=>[s.id,s]));
   SUBJECT_MAP.law=SUBJECT_MAP['theory-law'];
-  const ALLOWED_TYPES=new Set(['mcq','open','yesno','combo','match']);
-  const TYPE_LABELS={mcq:'Избор',open:'Отворен',yesno:'Да / Не',combo:'Комбиниран',match:'Свързване'};
+  const ALLOWED_TYPES=new Set(['mcq','open','yesno','combo','match','matrix','determinant','linear','steps']);
+  const TYPE_LABELS={matrix:'Матрица',determinant:'Детерминанта',linear:'Линейна система',steps:'Решение по стъпки',mcq:'Избор',open:'Отворен',yesno:'Да / Не',combo:'Комбиниран',match:'Свързване'};
 
   function defaultState(){return {deck:[],results:[],mistakes:{},streak:0,settings:{},deckLibrary:[],currentDeckId:null,currentDeckName:''};}
   function loadState(){
@@ -325,6 +326,10 @@
   function saveDeckEdits(){const d=libraryState.editDraft;if(!d)return;if(!(d.cards||[]).length){toast('Комплектът трябва да има поне една карта.');return;}d.name=document.getElementById('editDeckName').value.trim()||'Без име';d.subject=document.getElementById('editDeckSubject').value;d.updatedAt=new Date().toISOString();d.cards.forEach((c,i)=>{c.number=i+1;c.subject=d.subject;});state=loadState();const idx=state.deckLibrary.findIndex(x=>String(x.id)===String(d.id));if(idx<0)return;state.deckLibrary[idx]=JSON.parse(JSON.stringify(d));if(String(state.currentDeckId||'')===String(d.id)){state.currentDeckName=d.name;state.deck=JSON.parse(JSON.stringify(d.cards));}saveState();closeDeckEditor();renderLibrary();renderHome();toast('Промените са запазени.');}
 
   const STUDY_TYPE_META={
+    matrix:{label:'Матрица',help:'Въведи числото, вектора или матрицата и провери отговора.'},
+    determinant:{label:'Детерминанта',help:'Пресметни детерминантата. Можеш да използваш подсказките по стъпки.'},
+    linear:{label:'Линейна система',help:'Въведи вектора на решението в посочения ред на неизвестните.'},
+    steps:{label:'Решение по стъпки',help:'Реши самостоятелно, сравни стъпките и оцени разбирането си.'},
     mcq:{label:'Избор от отговори',help:'Избери един отговор, след което провери решението.'},
     open:{label:'Отворен въпрос',help:'Формулирай отговора си, преди да покажеш решението.'},
     yesno:{label:'Да / Не',help:'Избери „Да“ или „Не“, след което провери решението.'},
@@ -332,7 +337,7 @@
     match:{label:'Свързване',help:'Свържи всеки елемент отляво с правилния елемент отдясно.'}
   };
   const studyState={deckId:null,index:0,revealed:false,selected:null,known:0,unknown:0,matchMap:{},matchOrder:[],activeMatch:null,matchChecked:false,matchResult:null,mode:'deck',returnView:'library',reviewSubject:'all',reviewCards:[],multiCards:[],multiDeckIds:[]};
-  function resetStudyCardState(){studyState.revealed=false;studyState.selected=null;studyState.matchMap={};studyState.matchOrder=[];studyState.activeMatch=null;studyState.matchChecked=false;studyState.matchResult=null;}
+  function resetStudyCardState(){studyState.mathInput='';studyState.mathResult=null;studyState.mathSteps=0;studyState.revealed=false;studyState.selected=null;studyState.matchMap={};studyState.matchOrder=[];studyState.activeMatch=null;studyState.matchChecked=false;studyState.matchResult=null;}
   function startStudy(id){state=loadState();const deck=findDeck(id);if(!deck||!(deck.cards||[]).length){toast('Този комплект няма карти.');return;}closeDeckDetail();studyState.mode='deck';studyState.returnView='library';studyState.reviewSubject='all';studyState.reviewCards=[];studyState.multiCards=[];studyState.multiDeckIds=[];studyState.deckId=String(id);studyState.index=0;studyState.known=0;studyState.unknown=0;resetStudyCardState();state.currentDeckId=deck.id;state.currentDeckName=deck.name;state.deck=JSON.parse(JSON.stringify(deck.cards));saveState();go('study');}
   function startReview(subject='all'){state=loadState();const queue=reviewQueue(subject,state);if(!queue.length){toast('Няма карти за преговор в тази категория.');return;}closeDeckDetail();studyState.mode='review';studyState.returnView='review';studyState.reviewSubject=subject;studyState.reviewCards=queue.map(x=>({...JSON.parse(JSON.stringify(x.card)),_deckId:x.deck.id,_deckName:x.deck.name,_subject:x.deck.subject,_reviewWeight:x.mistakes}));studyState.multiCards=[];studyState.multiDeckIds=[];studyState.deckId='__review__';studyState.index=0;studyState.known=0;studyState.unknown=0;resetStudyCardState();go('study');}
   function studySessionDeck(){if(studyState.mode==='review'){const cards=studyState.reviewCards||[];return {id:'__review__',name:studyState.reviewSubject==='all'?'Преговор':`Преговор · ${subjectInfo(studyState.reviewSubject).label}`,subject:cards[0]?._subject||studyState.reviewSubject,cards};}if(studyState.mode==='multi'){const cards=studyState.multiCards||[];return {id:'__multi__',name:`Комбинирано учене · ${studyState.multiDeckIds.length} комплекта`,subject:cards[0]?._subject||'biology',cards};}return findDeck(studyState.deckId||state.currentDeckId);}
@@ -362,7 +367,8 @@
     if(!deck||!cards.length){root.innerHTML=`<div class="study-finish"><h2>${studyState.mode==='review'?'Няма карти за преговор':'Няма избран комплект'}</h2><p>${studyState.mode==='review'?'Опашката за преговор е празна.':'Отвори библиотеката и избери комплект, който искаш да учиш.'}</p><button class="primary-button" type="button" data-study-return>${studyState.mode==='review'?'Към преговора':'Към библиотеката'}</button></div>`;return;}
     if(studyState.index>=cards.length){const total=studyState.known+studyState.unknown,acc=total?Math.round(studyState.known/total*100):0,isReview=studyState.mode==='review',isMulti=studyState.mode==='multi';root.innerHTML=`<div class="study-finish"><div class="study-finish-mark">✓</div><h2>${isReview?'Преговорът е готов':isMulti?'Комбинираната сесия е готова':'Сесията е готова'}</h2><p>${isReview?'Мина през всички избрани трудни карти. Опашката вече е обновена според резултатите ти.':isMulti?`Мина през всички карти от ${studyState.multiDeckIds.length} избрани комплекта. Резултатите са записани към оригиналните им комплекти.`:`Мина през всички карти в „${esc(deck.name)}“. Резултатите вече са записани.`}</p><div class="study-finish-stats"><div class="finish-stat"><strong>${cards.length}</strong><span>карти</span></div><div class="finish-stat"><strong>${studyState.known}</strong><span>знаех</span></div><div class="finish-stat"><strong>${acc}%</strong><span>точност</span></div></div><div class="study-finish-actions"><button class="secondary-button" type="button" data-study-return>${isReview?'Към преговора':'Библиотека'}</button>${isReview?'<button class="primary-button" type="button" data-study-review-again>Преговори оставащите</button>':'<button class="primary-button" type="button" data-study-repeat>Учи отново</button>'}</div></div>`;return;}
     const c=cards[studyState.index],subjectId=c._subject||deck.subject,s=subjectInfo(subjectId),pct=Math.round(studyState.index/cards.length*100),meta=STUDY_TYPE_META[c.type]||{label:TYPE_LABELS[c.type]||'Карта',help:'Отговори на въпроса и провери решението.'};let body='',specialMatch=c.type==='match';
-    if(c.type==='mcq'&&Array.isArray(c.o)){const cropped=hasQuestionCrop(c);body=`<div class="study-options ${cropped?'study-options-crop':''}">${c.o.map((o,i)=>`<button type="button" class="study-option ${studyState.selected==='ABCD'[i]?'selected':''}" data-study-option="${'ABCD'[i]}"><strong>${'ABCD'[i]}${cropped?'':'.'}</strong>${cropped?'':` ${esc(o)}`}</button>`).join('')}</div>`;}
+    if(window.ZNAYAMath.isMath(c)){body=window.ZNAYAMath.render(c,studyState);}
+    else if(c.type==='mcq'&&Array.isArray(c.o)){const cropped=hasQuestionCrop(c);body=`<div class="study-options ${cropped?'study-options-crop':''}">${c.o.map((o,i)=>`<button type="button" class="study-option ${studyState.selected==='ABCD'[i]?'selected':''}" data-study-option="${'ABCD'[i]}"><strong>${optionLabel(i,c.workbookSource)}${c.workbookSource||cropped?'':'.'}</strong>${cropped?'':` ${esc(o)}`}</button>`).join('')}</div>`;}
     else if(c.type==='yesno'){body=`<div class="study-options study-options-two"><button type="button" class="study-option ${studyState.selected==='Да'?'selected':''}" data-study-option="Да"><strong>Да</strong></button><button type="button" class="study-option ${studyState.selected==='Не'?'selected':''}" data-study-option="Не"><strong>Не</strong></button></div>`;}
     else if(c.type==='combo'){const sub=Array.isArray(c.subpoints)?c.subpoints.filter(Boolean):[],opts=Array.isArray(c.comboOptions)?c.comboOptions.filter(Boolean):[];body=`${sub.length?`<div class="combo-statements">${sub.map((v,i)=>`<div><span>${i+1}</span>${esc(v)}</div>`).join('')}</div>`:''}${opts.length?`<div class="study-options combo-options">${opts.map(v=>`<button type="button" class="study-option ${studyState.selected===v?'selected':''}" data-study-option="${esc(v)}">${esc(v)} са верни</button>`).join('')}</div>`:''}`;}
     else if(c.type==='match'){body=renderMatchBody(c);}
@@ -370,7 +376,7 @@
     const genericAnswer=studyState.revealed?`<div class="study-answer"><span class="study-answer-label">Правилен отговор</span><strong>${esc(correctText(c)||'—')}</strong>${c.e?`<p>${esc(c.e)}</p>`:''}</div><div class="study-rate"><button class="rate-no" type="button" data-study-rate="no">Не знаех</button><button class="rate-yes" type="button" data-study-rate="yes">Знаех</button></div>`:`<div class="study-reveal"><button class="primary-button" type="button" data-study-reveal>Покажи отговора</button></div>`;
     const backLabel=studyState.mode==='review'?'← Преговор':'← Библиотека',deckContext=(studyState.mode==='review'||studyState.mode==='multi')&&c._deckName?` · ${esc(c._deckName)}`:'';
     const questionFront=hasQuestionCrop(c)?`<div class="study-question-crop"><img src="${c.crop}" alt="Оригинален въпрос ${esc(c.sourceQuestionNumber||c.number||studyState.index+1)}"><div class="study-question-crop-caption"><span>Оригинален въпрос от материала</span>${c.sourceImageName?`<small>${esc(c.sourceImageName)}</small>`:''}</div></div>`:`<div class="study-question">${esc(c.q||'')}</div>`;
-    root.innerHTML=`<div class="study-top"><button class="study-back" type="button" data-study-return>${backLabel}</button><div class="study-progress-copy"><strong>${esc(deck.name)}</strong>${studyState.index+1} от ${cards.length}</div></div><div class="study-progress-line"><i style="width:${pct}%"></i></div><article class="study-card"><div class="study-meta-row"><div class="study-subject"><span class="subject-dot" style="--subject-color:${s.color}"></span>${esc(s.label)}${deckContext}</div><div class="study-type-badge"><span>Вид въпрос</span><strong>${esc(meta.label)}</strong></div></div><div class="study-type-help">${esc(meta.help)}</div>${questionFront}${body}${specialMatch?(studyState.revealed?genericAnswer:''):genericAnswer}</article>`;
+    root.innerHTML=`<div class="study-top"><button class="study-back" type="button" data-study-return>${backLabel}</button><div class="study-progress-copy"><strong>${esc(deck.name)}</strong>${studyState.index+1} от ${cards.length}</div></div><div class="study-progress-line"><i style="width:${pct}%"></i></div><article class="study-card"><div class="study-meta-row"><div class="study-subject"><span class="subject-dot" style="--subject-color:${s.color}"></span>${esc(s.label)}${deckContext}</div><div class="study-type-badge"><span>Вид въпрос</span><strong>${esc(meta.label)}</strong></div></div><div class="study-type-help">${esc(meta.help)}</div>${questionFront}${body}${window.ZNAYAMath.isMath(c)?'':specialMatch?(studyState.revealed?genericAnswer:''):genericAnswer}</article>`;
   }
   function rateStudy(ok){
     state=loadState();const sessionCard=currentStudyCard();if(!sessionCard)return;let deck,c;
@@ -379,16 +385,17 @@
     if(!deck||!c)return;state.results.push({id:c.id,ok:!!ok,at:new Date().toISOString(),deckId:deck.id});state.mistakes=state.mistakes||{};state.mistakes[c.id]=ok?Math.max(0,Number(state.mistakes[c.id]||0)-1):Number(state.mistakes[c.id]||0)+1;deck.updatedAt=new Date().toISOString();if(ok)studyState.known++;else studyState.unknown++;studyState.index++;resetStudyCardState();saveState();renderStudy();
   }
 
-  const createState={step:1,sourceType:'topic',materialMode:'content',files:[],subject:null,studyMode:'cards',generated:[],busy:false};
+  const createState={step:1,sourceType:'topic',materialMode:'content',files:[],workbook:{exercises:[],workbookAnswers:[],verifiedAnswers:[]},subject:null,studyMode:'cards',generated:[],busy:false};
   function resetCreate({keepSubject=true}={}){
     state=loadState();const prefs=effectiveSettings();
     const subject=keepSubject&&prefs.rememberLastSubject!==false?(createState.subject||prefs.lastSubject||null):null;
-    createState.step=1;createState.sourceType='topic';createState.materialMode='content';createState.files=[];createState.subject=subject;createState.studyMode=['cards','test','mixed'].includes(prefs.defaultStudyMode)?prefs.defaultStudyMode:'cards';createState.generated=[];createState.busy=false;
-    for(const id of ['createTopic','materialText','materialTopic','deckName']){const el=document.getElementById(id);if(el)el.value='';}
+    createState.step=1;createState.sourceType='topic';createState.materialMode='content';createState.files=[];createState.workbook={exercises:[],workbookAnswers:[],verifiedAnswers:[]};createState.subject=subject;createState.studyMode=['cards','test','mixed'].includes(prefs.defaultStudyMode)?prefs.defaultStudyMode:'cards';createState.generated=[];createState.busy=false;
+    for(const id of ['createTopic','materialText','materialTopic','workbookTopic','deckName']){const el=document.getElementById(id);if(el)el.value='';}
     const mf=document.getElementById('materialFiles');if(mf)mf.value='';
+    document.querySelectorAll('.workbook-input').forEach(input=>input.value='');
     const cc=document.getElementById('cardCount');if(cc)cc.value=String(prefs.defaultCardCount||10);
     const d=document.getElementById('difficulty');if(d)d.value=prefs.defaultDifficulty||'medium';
-    renderFiles();setSourceType('topic');setMaterialMode('content');setStudyMode(createState.studyMode);setCreateStep(1);renderSubjectPicker();
+    renderFiles();renderWorkbookFiles();setSourceType('topic');setMaterialMode('content');setStudyMode(createState.studyMode);setCreateStep(1);renderSubjectPicker();
   }
   function openCreate({source='topic',topic='',pickFiles=false}={}){
     resetCreate({keepSubject:true});
@@ -397,7 +404,7 @@
     go('create');
     if(pickFiles)setTimeout(()=>document.getElementById('materialFiles')?.click(),50);
   }
-  function renderCreate(){renderSubjectPicker();renderFiles();renderCreateSummary();setCreateStep(createState.step);}
+  function renderCreate(){renderSubjectPicker();renderFiles();renderWorkbookFiles();renderCreateSummary();setCreateStep(createState.step);}
   function setCreateStep(step){
     createState.step=Math.max(1,Math.min(3,Number(step)||1));
     document.querySelectorAll('[data-create-step]').forEach(el=>el.classList.toggle('active',Number(el.dataset.createStep)===createState.step));
@@ -408,20 +415,38 @@
     renderCreateSummary();window.scrollTo({top:0,behavior:'auto'});
   }
   function isExerciseFlow(){return createState.sourceType==='material'&&createState.materialMode==='exercise';}
+  function isWorkbookFlow(){return createState.sourceType==='material'&&createState.materialMode==='workbook';}
   function updateCreateModeUI(){
     const exercise=isExerciseFlow();
+    const workbook=isWorkbookFlow();
     const advanced=document.getElementById('advancedCreateSettings');
     const note=document.getElementById('exerciseSettingsNote');
     const textBlock=document.getElementById('materialTextBlock');
-    if(advanced)advanced.classList.toggle('hidden',exercise);
+    const workbookBlock=document.getElementById('workbookUploadBlock');
+    const workbookNotice=document.getElementById('workbookStageNotice');
+    const studyModeSection=document.getElementById('studyModeSection');
+    const regularDropzone=document.getElementById('materialDropzone');
+    const regularFiles=document.getElementById('fileList');
+    const materialTopic=document.querySelector('label[for="materialTopic"]');
+    if(advanced)advanced.classList.toggle('hidden',exercise||workbook);
     if(note)note.classList.toggle('hidden',!exercise||createState.step!==2);
-    if(textBlock)textBlock.classList.toggle('hidden',exercise);
+    if(textBlock)textBlock.classList.toggle('hidden',exercise||workbook);
+    if(workbookBlock)workbookBlock.classList.toggle('hidden',!workbook);
+    if(regularDropzone)regularDropzone.classList.toggle('hidden',workbook);
+    if(regularFiles)regularFiles.classList.toggle('hidden',workbook);
+    if(materialTopic)materialTopic.classList.toggle('hidden',workbook);
+    if(materialTopic?.nextElementSibling)materialTopic.nextElementSibling.classList.toggle('hidden',workbook);
+    if(studyModeSection)studyModeSection.classList.toggle('hidden',workbook);
+    document.querySelectorAll('.math-create-note').forEach(panel=>panel.classList.toggle('hidden',workbook));
+    if(workbookNotice)workbookNotice.classList.toggle('hidden',!workbook||createState.step!==2);
+    const generate=document.getElementById('generateButton');
+    if(generate){generate.disabled=false;generate.textContent=workbook?'Разпознай задачи →':'Създай с ZNAYA';generate.title='';}
   }
   function setMaterialMode(mode){
-    createState.materialMode=mode==='exercise'?'exercise':'content';
+    createState.materialMode=['exercise','workbook'].includes(mode)?mode:'content';
     document.querySelectorAll('[data-material-mode]').forEach(btn=>{const active=btn.dataset.materialMode===createState.materialMode;btn.classList.toggle('active',active);btn.setAttribute('aria-checked',String(active));});
     const hint=document.getElementById('materialModeHint');
-    if(hint)hint.textContent=isExerciseFlow()?'ZNAYA ще създаде точно толкова въпроси, колкото има в качените задачи, и ще запази оригиналната им трудност.':'За учебен материал можеш да зададеш брой въпроси и трудност на следващата стъпка.';
+    if(hint)hint.textContent=isWorkbookFlow()?'Етап 2: разпознай въпросите и свържи отговорите от отделните ключове. Всеки отговор и изрязан въпрос ще може да се прегледа преди запазване.':(isExerciseFlow()?'ZNAYA ще създаде точно толкова въпроси, колкото има в качените задачи, и ще запази оригиналната им трудност.':'За учебен материал можеш да зададеш брой въпроси и трудност на следващата стъпка.');
     updateCreateModeUI();renderCreateSummary();
   }
   function setSourceType(type){
@@ -436,6 +461,8 @@
     }else if(isExerciseFlow()){
       if(!createState.files.length){toast('Качи снимка или PDF с тестовите задачи.');return false;}
       if(!createState.files.some(isImageFile)){toast('За автоматично изрязване на въпросите качи поне една PNG, JPG или WEBP снимка.');return false;}
+    }else if(isWorkbookFlow()){
+      if(!createState.workbook.exercises.length){toast('Качи поне една снимка със задачи.');return false;}
     }else{
       const text=document.getElementById('materialText').value.trim();
       if(!createState.files.length&&!text){toast('Качи материал или постави текст.');return false;}
@@ -443,23 +470,28 @@
     return true;
   }
   function renderSubjectPicker(){
-    const wrap=document.getElementById('createSubjectPicker');if(!wrap)return;
+    const wrap=document.getElementById('createSubjectPicker');if(!wrap)return;document.querySelectorAll('.math-create-note').forEach(n=>n.remove());
     wrap.innerHTML=SUBJECTS.map(s=>`<button type="button" class="subject-option ${createState.subject===s.id?'active':''}" data-create-subject="${s.id}"><span class="subject-dot" style="--subject-color:${s.color}"></span><strong>${esc(s.label)}</strong><i>✓</i></button>`).join('');
+    if(createState.subject==='higher-math'){
+      const panel=document.createElement('div');panel.className=`math-create-note${isWorkbookFlow()?' hidden':''}`;panel.innerHTML='<strong>Линейна алгебра</strong><p>Матрици, детерминанти, обратни матрици и системи. Числови отговори с автоматична проверка; символни задачи с решение и самооценка.</p><button type="button" class="secondary-button" id="mathPractice">Зареди тренировъчни задачи без AI</button>';wrap.after(panel);
+      panel.querySelector('button').onclick=()=>{if(isWorkbookFlow()){toast('В режима „Сборник + отговори“ първо трябва да се обработят качените задачи и ключове.');return;}createState.generated=window.ZNAYAMath.examples().map(normalizeQuestion);setCreateStep(3);document.getElementById('deckName').value='Висша математика · Линейна алгебра';renderGenerated();document.getElementById('generationState').classList.add('hidden');document.getElementById('reviewWorkspace').classList.remove('hidden');};
+    }
     wrap.querySelectorAll('[data-create-subject]').forEach(btn=>btn.addEventListener('click',()=>{createState.subject=btn.dataset.createSubject;state=loadState();if(effectiveSettings().rememberLastSubject!==false){state.settings={...(state.settings||{}),lastSubject:createState.subject};saveState();}renderSubjectPicker();renderCreateSummary();}));
   }
   function setStudyMode(mode){
     createState.studyMode=['cards','test','mixed'].includes(mode)?mode:'cards';
     document.querySelectorAll('[data-study-mode]').forEach(btn=>btn.classList.toggle('active',btn.dataset.studyMode===createState.studyMode));renderCreateSummary();
   }
-  function sourceTitle(){return createState.sourceType==='topic'?document.getElementById('createTopic').value.trim():(document.getElementById('materialTopic').value.trim()||createState.files[0]?.name?.replace(/\.[^.]+$/,'')||'Учебен материал');}
+  function sourceTitle(){return createState.sourceType==='topic'?document.getElementById('createTopic').value.trim():(isWorkbookFlow()?(document.getElementById('workbookTopic').value.trim()||createState.workbook.exercises[0]?.name?.replace(/\.[^.]+$/,'')||'Сборник с задачи'):(document.getElementById('materialTopic').value.trim()||createState.files[0]?.name?.replace(/\.[^.]+$/,'')||'Учебен материал'));}
   function renderCreateSummary(){
     const box=document.getElementById('createSummary');if(!box)return;
     const subject=createState.subject?subjectInfo(createState.subject).label:'Не е избран';
     const mode={cards:'Карти',test:'Тест',mixed:'Смесено'}[createState.studyMode];
     const count=document.getElementById('cardCount')?.value||'10';
     const difficultyLabel={easy:'Лесна',medium:'Средна',hard:'Трудна',university:'Университетска'}[document.getElementById('difficulty')?.value||'medium'];
-    const src=createState.sourceType==='topic'?'Тема':(isExerciseFlow()?`${createState.files.length||0} файла · тестови задачи`:`${createState.files.length?createState.files.length+' файла':'Поставен текст'}`);
+    const src=createState.sourceType==='topic'?'Тема':(isWorkbookFlow()?`${createState.workbook.exercises.length} страници със задачи · ${createState.workbook.workbookAnswers.length} страници с отговори · ${createState.workbook.verifiedAnswers.length} проверени`:(isExerciseFlow()?`${createState.files.length||0} файла · тестови задачи`:`${createState.files.length?createState.files.length+' файла':'Поставен текст'}`));
     const sizing=isExerciseFlow()?`<div><dt>Брой въпроси</dt><dd>Определя се от теста</dd></div><div><dt>Трудност</dt><dd>Запазва се оригиналната</dd></div>`:`<div><dt>Брой</dt><dd>${esc(count)} карти</dd></div><div><dt>Трудност</dt><dd>${esc(difficultyLabel)}</dd></div>`;
+    if(isWorkbookFlow()){box.innerHTML=`<span class="summary-label">Източници за разпознаване · етап 2</span><h3>${esc(sourceTitle()||'Сборник с задачи')}</h3><dl><div><dt>Страници със задачи</dt><dd>${createState.workbook.exercises.length}</dd></div><div><dt>Отговори от сборника</dt><dd>${createState.workbook.workbookAnswers.length}</dd></div><div><dt>Проверени отговори</dt><dd>${createState.workbook.verifiedAnswers.length}</dd></div><div><dt>Предмет</dt><dd>${esc(subject)}</dd></div></dl><p>Въпросите ще се извлекат само от страниците със задачи. Провери OCR и източника на всеки отговор преди запазване.</p>`;return;}
     box.innerHTML=`<span class="summary-label">Твоят комплект</span><h3>${esc(sourceTitle()||'Нова тема')}</h3><dl><div><dt>Източник</dt><dd>${esc(src)}</dd></div><div><dt>Предмет</dt><dd>${esc(subject)}</dd></div><div><dt>Режим</dt><dd>${esc(mode)}</dd></div>${sizing}</dl><p>${isExerciseFlow()?'Всеки оригинален въпрос ще стане отделна карта с изображение на условието и всички опции под него.':'ZNAYA ще използва AI само за създаването. Комплектът ще остане в локалната ти библиотека.'}</p>`;
   }
 
@@ -479,6 +511,35 @@
     wrap.classList.add('has-files');
     wrap.innerHTML=createState.files.map((f,i)=>`<div class="file-item"><span class="file-kind">${/pdf/i.test(f.type)||/\.pdf$/i.test(f.name)?'PDF':'IMG'}</span><span class="file-copy"><strong>${esc(f.name)}</strong><small>${(f.size/1024/1024).toFixed(f.size>1024*1024?1:2)} MB</small></span><button type="button" data-remove-file="${i}" aria-label="Премахни ${esc(f.name)}">×</button></div>`).join('');
     wrap.querySelectorAll('[data-remove-file]').forEach(btn=>btn.addEventListener('click',()=>{createState.files.splice(Number(btn.dataset.removeFile),1);renderFiles();renderCreateSummary();}));
+  }
+
+  const WORKBOOK_LIMIT=15,WORKBOOK_FILE_LIMIT=20*1024*1024,workbookPreviewUrls=new WeakMap();
+  const workbookInputIds={exercises:'workbookExercises',workbookAnswers:'workbookAnswers',verifiedAnswers:'workbookVerifiedAnswers'};
+  function workbookPreviewUrl(file){let url=workbookPreviewUrls.get(file);if(!url){url=URL.createObjectURL(file);workbookPreviewUrls.set(file,url);}return url;}
+  function addWorkbookFiles(slot,filesLike){
+    if(!Object.hasOwn(createState.workbook,slot))return;
+    const list=createState.workbook[slot],accepted=[],rejected=[];
+    for(const file of Array.from(filesLike||[])){
+      if(!/^image\/(png|jpeg|webp)$/i.test(file.type||'')&&!/\.(png|jpe?g|webp)$/i.test(file.name||'')){rejected.push(file);continue;}
+      if(file.size>WORKBOOK_FILE_LIMIT){toast(`${file.name} е над 20 MB.`);continue;}
+      accepted.push(file);
+    }
+    if(rejected.length)toast('Този режим приема снимки PNG, JPG или WEBP.');
+    const keys=new Set(list.map(f=>`${f.name}|${f.size}|${f.lastModified}`));
+    for(const file of accepted){const key=`${file.name}|${file.size}|${file.lastModified}`;if(keys.has(key))continue;if(list.length>=WORKBOOK_LIMIT){toast('Всяка секция приема до 15 снимки.');break;}list.push(file);keys.add(key);}
+    renderWorkbookFiles();renderCreateSummary();
+  }
+  function renderWorkbookFiles(){
+    if(!createState.workbook)return;
+    for(const slot of Object.keys(workbookInputIds)){
+      const list=createState.workbook[slot]||[],wrap=document.querySelector(`[data-workbook-list="${slot}"]`),count=document.querySelector(`[data-workbook-count="${slot}"]`),drop=document.querySelector(`[data-workbook-drop="${slot}"]`);
+      if(count)count.textContent=`${list.length} / ${WORKBOOK_LIMIT}`;
+      if(drop)drop.disabled=list.length>=WORKBOOK_LIMIT;
+      if(!wrap)continue;
+      wrap.classList.toggle('has-files',list.length>0);
+      wrap.innerHTML=list.map((file,index)=>`<div class="workbook-file-item"><img class="workbook-thumb" src="${workbookPreviewUrl(file)}" alt="Преглед: ${esc(file.name)}"><span class="workbook-file-copy"><strong>${esc(file.name)}</strong><small>${(file.size/1024/1024).toFixed(file.size>1024*1024?1:2)} MB</small></span><button type="button" data-workbook-remove="${slot}" data-index="${index}" aria-label="Премахни ${esc(file.name)}">×</button></div>`).join('');
+      wrap.querySelectorAll('[data-workbook-remove]').forEach(button=>button.addEventListener('click',()=>{createState.workbook[button.dataset.workbookRemove].splice(Number(button.dataset.index),1);renderWorkbookFiles();renderCreateSummary();}));
+    }
   }
 
   const isImageFile=file=>!!file&&(/^image\//i.test(file.type||'')||/\.(?:png|jpe?g|webp)$/i.test(file.name||''));
@@ -575,12 +636,65 @@
     return questions.map((q,qi)=>{const hit=byQuestion.get(qi);return hit?{...q,crop:hit.crop,visualExercise:true,sourceImageIndex:hit.fileIndex,sourceImageName:hit.fileName,sourceQuestionNumber:hit.number}:q;});
   }
   function hasQuestionCrop(q){return !!(q&&typeof q.crop==='string'&&q.crop.startsWith('data:image/'));}
+  function answerLetterIndex(value){
+    const token=String(value||'').trim().toLowerCase();
+    if(/^[1-4]$/.test(token))return Number(token)-1;
+    return ({a:0,'а':0,b:1,'б':1,c:2,'в':2,d:3,'г':3})[token]??-1;
+  }
+  function parseWorkbookAnswerKey(text,source,fileName){
+    const found=[],pattern=/(?:^|[\s,;|])(?:№\s*)?(\d{1,3})\s*[.\):\-–—/→]?\s*([A-DА-Г1-4])(?=$|[\s,;.)|])/gim;
+    let match;while((match=pattern.exec(String(text||'')))!==null){const value=match[2].trim();if(answerLetterIndex(value)>=0)found.push({number:Number(match[1]),value,source,fileName});}
+    return found;
+  }
+  async function recognizeWorkbookAnswerKeys(files,source){
+    const answerMap=new Map(),errors=[];if(!files.length)return {answerMap,errors};
+    let worker;
+    try{
+      await ensureZnayaTesseract();worker=await Tesseract.createWorker('bul+eng');
+      await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
+      for(const file of files){
+        try{
+          const result=await worker.recognize(file),entries=parseWorkbookAnswerKey(result?.data?.text,source,file.name);
+          for(const entry of entries){const prev=answerMap.get(entry.number);if(!prev)answerMap.set(entry.number,entry);else if(answerLetterIndex(prev.value)!==answerLetterIndex(entry.value))answerMap.set(entry.number,{...prev,conflict:true,conflictingFiles:[...new Set([...(prev.conflictingFiles||[prev.fileName]),entry.fileName]) ]});}
+        }catch(error){console.warn('ZNAYA answer-key OCR skipped for',file.name,error);errors.push(file.name);}
+      }
+    }catch(error){console.warn('ZNAYA answer-key OCR unavailable',error);errors.push(...files.map(file=>file.name));}
+    finally{if(worker)try{await worker.terminate();}catch{}}
+    return {answerMap,errors};
+  }
+  function normalizedAnswerText(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();}
+  function applyWorkbookAnswerKeys(questions,workbookResult,verifiedResult,hasWorkbookFiles,hasVerifiedFiles,ocrErrors=[]){
+    const verified=verifiedResult?.answerMap||new Map(),book=workbookResult?.answerMap||new Map();
+    const numbers=new Map();questions.forEach(q=>{const n=Number(q.sourceQuestionNumber||q.number);numbers.set(n,(numbers.get(n)||0)+1);});
+    return questions.map(question=>{
+      const q={...question,workbookSource:true,source:'ZNAYA · Сборник',answerSource:question.answer||question.a?'ai':'unavailable',answerWarning:''};
+      const n=Number(q.sourceQuestionNumber||q.number),entry=verified.get(n)||book.get(n);
+      if(numbers.get(n)>1){q.answerWarning='Номерът се среща повече от веднъж; ключът не е свързан автоматично.';if(entry?.conflict)q.answerWarning+=' В самия ключ има и различни отговори за този номер.';return q;}
+      if(entry?.conflict){q.answerSource='ambiguous';q.answerWarning='Ключът съдържа различни отговори за този номер; провери го ръчно.';return q;}
+      if(entry){
+        q.answerSource=entry.source;
+        if(q.type==='mcq'){
+          const ix=answerLetterIndex(entry.value);
+          if(ix>=0&&ix<q.o.length){q.a='ABCD'[ix];q.answer='';}
+          else{const key=normalizedAnswerText(entry.value),hit=q.o.findIndex(option=>normalizedAnswerText(option)===key);if(hit>=0)q.a='ABCD'[hit];else{q.answerSource='ai';q.answerWarning='Отговорът от ключа не съвпада ясно с вариантите; провери го ръчно.';}}
+        }else if(q.type==='yesno'){
+          const v=normalizedAnswerText(entry.value);if(['a','а','1','да','yes','true'].includes(v))q.answer='Да';else if(['b','б','в','г','2','3','4','не','no','false'].includes(v))q.answer='Не';else{q.answerSource='ai';q.answerWarning='Разпознатият отговор не се свързва ясно с Да/Не.';}
+        }else q.answer=entry.value;
+        if(q.answerSource==='verified'&&entry.source==='verified')q.answerWarning='Приложен е провереният ключ с най-висок приоритет.';
+        return q;
+      }
+      if(hasVerifiedFiles||hasWorkbookFiles){q.answerWarning=ocrErrors.length?'Ключът не беше разчетен напълно; AI отговорът е само предложение.':'Не беше намерен отговор за този номер; AI отговорът е само предложение.';if(q.answerSource==='unavailable')q.answerSource='ai';}
+      else if(q.answerSource==='ai')q.answerWarning='Няма качен ключ; AI отговорът е предложение и трябва да бъде проверен.';
+      return q;
+    });
+  }
 
   function normalizeQuestion(raw,index){
-    const type=ALLOWED_TYPES.has(raw?.type)?raw.type:'open';
+    let type=ALLOWED_TYPES.has(raw?.type)?raw.type:'open';
+    if(['matrix','determinant','linear'].includes(type)&&window.ZNAYAMath.parse(raw?.answer)===null)type='steps';
     const rawNumber=Number(raw?.number);
     const sourceImageIndex=Number.isInteger(Number(raw?.sourceImageIndex))?Number(raw.sourceImageIndex):-1;
-    return {type,number:Number.isFinite(rawNumber)&&rawNumber>0?rawNumber:index+1,q:String(raw?.q||'').trim(),o:Array.isArray(raw?.o)?raw.o.map(String).slice(0,4):[],a:String(raw?.a||'').toUpperCase(),answer:String(raw?.answer||'').trim(),subpoints:Array.isArray(raw?.subpoints)?raw.subpoints.map(String):[],comboOptions:Array.isArray(raw?.comboOptions)?raw.comboOptions.map(String):[],comboAnswer:String(raw?.comboAnswer||''),matchLeft:Array.isArray(raw?.matchLeft)?raw.matchLeft.map(String):[],matchRight:Array.isArray(raw?.matchRight)?raw.matchRight.map(String):[],matchAnswer:String(raw?.matchAnswer||''),e:String(raw?.e||'').trim(),topic:String(raw?.topic||sourceTitle()||subjectInfo(createState.subject).label).trim(),sourceImageIndex,sourceImageName:String(raw?.sourceImageName||''),crop:String(raw?.crop||''),visualExercise:raw?.visualExercise===true,source:'ZNAYA AI',materialGenerated:true};
+    return {type,number:Number.isFinite(rawNumber)&&rawNumber>0?rawNumber:index+1,q:String(raw?.q||'').trim(),o:Array.isArray(raw?.o)?raw.o.map(String).slice(0,4):[],a:String(raw?.a||'').toUpperCase(),answer:String(raw?.answer||'').trim(),subpoints:Array.isArray(raw?.subpoints)?raw.subpoints.map(String):[],comboOptions:Array.isArray(raw?.comboOptions)?raw.comboOptions.map(String):[],comboAnswer:String(raw?.comboAnswer||''),matchLeft:Array.isArray(raw?.matchLeft)?raw.matchLeft.map(String):[],matchRight:Array.isArray(raw?.matchRight)?raw.matchRight.map(String):[],matchAnswer:String(raw?.matchAnswer||''),e:String(raw?.e||'').trim(),topic:String(raw?.topic||sourceTitle()||subjectInfo(createState.subject).label).trim(),sourceImageIndex,sourceImageName:String(raw?.sourceImageName||''),sourceQuestionNumber:Number(raw?.sourceQuestionNumber)||undefined,crop:String(raw?.crop||''),visualExercise:raw?.visualExercise===true,workbookSource:raw?.workbookSource===true,answerSource:String(raw?.answerSource||''),answerWarning:String(raw?.answerWarning||''),reviewedManually:raw?.reviewedManually===true,source:String(raw?.source||'ZNAYA AI'),materialGenerated:true};
   }
   function sampleQuestions(){
     const title=sourceTitle()||'Темата';
@@ -593,28 +707,36 @@
   async function generateDeck(){
     if(createState.busy)return;
     if(!createState.subject){toast('Избери предмет.');return;}
+    if(isWorkbookFlow()&&!createState.workbook.exercises.length){toast('Качи поне една снимка със задачи.');setCreateStep(1);return;}
     createState.busy=true;createState.generated=[];setCreateStep(3);
     document.getElementById('reviewWorkspace').classList.add('hidden');document.getElementById('generationState').classList.remove('hidden');
-    document.getElementById('generationMessage').textContent=isExerciseFlow()?'Разпознаваме задачите, изрязваме всеки въпрос заедно с опциите му и пазим номерацията…':(createState.files.some(isImageFile)?'Разчитаме материала и подготвяме учебни въпроси…':(createState.files.length?'Четем материала и подбираме най-важното…':'Структурираме темата и подготвяме подходящи въпроси…'));
+    document.getElementById('generationMessage').textContent=(isExerciseFlow()||isWorkbookFlow())?'Разпознаваме задачите, опциите и номерацията от снимките…':(createState.files.some(isImageFile)?'Разчитаме материала и подготвяме учебни въпроси…':(createState.files.length?'Четем материала и подбираме най-важното…':'Структурираме темата и подготвяме подходящи въпроси…'));
     try{
-      let payload;
+      let payload;const workbook=isWorkbookFlow(),exerciseFiles=workbook?createState.workbook.exercises:createState.files;
       if(window.ZNAYA_PREVIEW_MODE){await new Promise(r=>setTimeout(r,850));payload={questions:sampleQuestions()};}
       else{
         if(!window.ZNAYAAI?.generateMaterial)throw new Error('ZNAYA AI модулът не се зареди. Провери интернет връзката.');
         const settings=window.ZNAYAAI.settings();
         if(settings.mode==='auto'||settings.mode==='puter')await window.ZNAYAAI.ensureSignedIn();
-        payload=await window.ZNAYAAI.generateMaterial({subject:createState.subject,title:sourceTitle(),count:isExerciseFlow()?undefined:(Number(document.getElementById('cardCount').value)||10),difficulty:isExerciseFlow()?undefined:(document.getElementById('difficulty').value||'medium'),studyMode:createState.studyMode,files:createState.files,materialText:createState.sourceType==='material'?document.getElementById('materialText').value.trim():'',materialMode:createState.materialMode});
+        payload=await window.ZNAYAAI.generateMaterial({subject:createState.subject,title:sourceTitle(),count:isExerciseFlow()||workbook?undefined:(Number(document.getElementById('cardCount').value)||10),difficulty:isExerciseFlow()||workbook?undefined:(document.getElementById('difficulty').value||'medium'),studyMode:createState.studyMode,files:exerciseFiles,materialText:createState.sourceType==='material'&&!workbook?document.getElementById('materialText').value.trim():'',materialMode:workbook?'exercise':createState.materialMode});
       }
       createState.generated=(payload?.questions||[]).map(normalizeQuestion).filter(q=>q.q);
-      if(isExerciseFlow()&&createState.files.some(isImageFile)){
-        const cropPlan=await buildVisualExerciseCropPlan(createState.files,createState.generated).catch(err=>{console.warn('ZNAYA crop plan failed',err);return [];});
+      if(workbook){
+        document.getElementById('generationMessage').textContent='Разчитаме двата ключа и съпоставяме отговорите по номера…';
+        const bookResult=await recognizeWorkbookAnswerKeys(createState.workbook.workbookAnswers,'workbook'),verifiedResult=await recognizeWorkbookAnswerKeys(createState.workbook.verifiedAnswers,'verified');
+        createState.generated=applyWorkbookAnswerKeys(createState.generated,bookResult,verifiedResult,createState.workbook.workbookAnswers.length>0,createState.workbook.verifiedAnswers.length>0,[...bookResult.errors,...verifiedResult.errors]);
+      }
+      if((isExerciseFlow()||workbook)&&exerciseFiles.some(isImageFile)){
+        document.getElementById('generationMessage').textContent='Изрязваме намерените задачи и опциите им по разпознатите граници…';
+        const cropPlan=await buildVisualExerciseCropPlan(exerciseFiles,createState.generated).catch(err=>{console.warn('ZNAYA crop plan failed',err);return [];});
         if(cropPlan.length)createState.generated=attachVisualExerciseCrops(createState.generated,cropPlan);
       }
       if(!createState.generated.length)throw new Error('ZNAYA не успя да създаде карти от този материал.');
       const name=document.getElementById('deckName');name.value=sourceTitle()||`${subjectInfo(createState.subject).label} — нов комплект`;
       renderGenerated();
       document.getElementById('generationState').classList.add('hidden');document.getElementById('reviewWorkspace').classList.remove('hidden');
-      toast(`Готови са ${createState.generated.length} карти.`);
+      const cropped=createState.generated.filter(hasQuestionCrop).length,matched=createState.generated.filter(q=>['verified','workbook'].includes(q.answerSource)).length;
+      toast(workbook?`Разпознати са ${createState.generated.length} въпроса · ${cropped} crop-а · ${matched} отговора от ключ.`:`Готови са ${createState.generated.length} карти.`);
     }catch(err){
       console.error(err);setCreateStep(2);toast(err?.message||'Генерирането не успя.');
     }finally{createState.busy=false;}
@@ -625,10 +747,32 @@
     if(q.type==='combo')return q.comboAnswer||q.answer;
     return q.answer;
   }
+  function hasWorkbookAnswer(q){
+    if(!q||!String(q.q||'').trim())return false;
+    if(q.type==='mcq'){const index='ABCD'.indexOf(String(q.a||'').toUpperCase());return index>=0&&String(q.o?.[index]||'').trim().length>0;}
+    if(q.type==='match')return String(q.matchAnswer||'').trim().length>0;
+    if(q.type==='combo')return String(q.comboAnswer||q.answer||'').trim().length>0;
+    return String(q.answer||'').trim().length>0;
+  }
+  function setManualWorkbookReview(q,reviewed){
+    q.reviewedManually=!!reviewed;
+  }
+  function workbookNumberConflicts(){const seen=new Set(),dupes=new Set();for(const q of createState.generated){const n=Number(q.sourceQuestionNumber??q.number);if(!Number.isInteger(n)||n<1||seen.has(n))dupes.add(n);seen.add(n);}return dupes;}
+  function workbookReviewCounts(){const total=createState.generated.length,reviewed=createState.generated.filter(q=>q.reviewedManually&&hasWorkbookAnswer(q)).length,numberConflicts=workbookNumberConflicts();return {total,reviewed,remaining:Math.max(0,total-reviewed),numberConflicts};}
+  function updateWorkbookReviewStatus(){
+    const box=document.getElementById('workbookReviewStatus'),save=document.getElementById('saveDeckButton');if(!box||!save)return;
+    const active=isWorkbookFlow()&&createState.step===3;box.classList.toggle('hidden',!active);
+    if(!active){save.disabled=false;save.removeAttribute('title');return;}
+    const {total,reviewed,remaining,numberConflicts}=workbookReviewCounts(),canSave=total>0&&remaining===0&&numberConflicts.size===0;
+    box.classList.toggle('is-complete',canSave);
+    box.innerHTML=`<strong>${total===0?'Няма задачи за запазване.':(remaining===0?`Проверени са всички ${total} задачи.`:`Ръчна проверка: ${reviewed} от ${total} задачи`)}</strong><p>${total===0?'Добави поне една задача към комплекта.':(remaining?`Провери текста и правилния отговор на всяка карта, после отметни „Потвърждавам отговора“. Оставащи: ${remaining}.`:'Можеш да запазиш комплекта в библиотеката.')}${numberConflicts.size?` Номерацията има ${numberConflicts.size} повторени или невалидни номера — поправи я преди запазване.`:''}</p>`;
+    save.disabled=!canSave;save.title=remaining?`Потвърди отговора на още ${remaining} ${remaining===1?'задача':'задачи'}.`:(numberConflicts.size?'Поправи повторените или невалидните номера.':'');
+  }
+  function optionLabel(index,workbook=false){return workbook?`${'абвг'[index]||''})`:'ABCD'[index]||String(index+1);}
   function generatedEditor(q,index){
     let answer='';
     if(q.type==='mcq'){
-      answer=`<div class="option-editor">${q.o.map((opt,i)=>`<label class="option-edit ${q.a==='ABCD'[i]?'correct':''}"><input type="radio" name="correct-${index}" value="${'ABCD'[i]}" data-card-a="${index}" ${q.a==='ABCD'[i]?'checked':''}><span>${'ABCD'[i]}</span><input value="${esc(opt)}" data-option-index="${i}" data-card-index="${index}" aria-label="Отговор ${'ABCD'[i]}"></label>`).join('')}</div>`;
+      answer=`<div class="option-editor">${q.o.map((opt,i)=>`<label class="option-edit ${q.a==='ABCD'[i]?'correct':''}"><input type="radio" name="correct-${index}" value="${'ABCD'[i]}" data-card-a="${index}" ${q.a==='ABCD'[i]?'checked':''}><span>${optionLabel(i,q.workbookSource)}</span><input value="${esc(opt)}" data-option-index="${i}" data-card-index="${index}" aria-label="Отговор ${optionLabel(i,q.workbookSource)}"></label>`).join('')}</div>`;
     }else if(q.type==='match'){
       const left=Array.isArray(q.matchLeft)?q.matchLeft:[],right=Array.isArray(q.matchRight)?q.matchRight:[],n=Math.max(2,left.length,right.length);
       answer=`<div class="match-editor-grid"><div><label class="mini-label">Лява колона</label>${Array.from({length:n},(_,j)=>`<label class="match-edit-row"><span>${String.fromCharCode(65+j)}</span><input value="${esc(left[j]||'')}" data-card-match-side="matchLeft" data-match-item-index="${j}" data-card-index="${index}"></label>`).join('')}</div><div><label class="mini-label">Дясна колона</label>${Array.from({length:n},(_,j)=>`<label class="match-edit-row"><span>${j+1}</span><input value="${esc(right[j]||'')}" data-card-match-side="matchRight" data-match-item-index="${j}" data-card-index="${index}"></label>`).join('')}</div></div><label class="mini-label">Правилно свързване</label><input class="match-map-input" value="${esc(q.matchAnswer||'')}" data-card-field="matchAnswer" data-card-index="${index}" placeholder="A:1; B:3; C:2">`;
@@ -637,21 +781,32 @@
       const field=q.type==='combo'?'comboAnswer':'answer';
       answer=`<label class="mini-label">Правилен отговор</label><textarea class="answer-edit" rows="2" data-card-field="${field}" data-card-index="${index}">${esc(value)}</textarea>`;
     }
-    const cropPreview=hasQuestionCrop(q)?`<div class="generated-crop"><div class="generated-crop-head"><strong>Оригинален въпрос</strong><span>${esc(q.sourceImageName||'качена снимка')}</span></div><img src="${q.crop}" alt="Изрязан въпрос ${esc(q.number||index+1)}"></div>`:'';
-    return `<article class="generated-card" data-generated-card="${index}"><div class="generated-card-top"><div class="generated-card-meta"><span class="type-pill">${esc(TYPE_LABELS[q.type]||'Карта')}</span><span class="question-index">Въпрос ${esc(q.sourceQuestionNumber||q.number||index+1)}</span></div><button class="delete-card" type="button" data-delete-card="${index}">Премахни</button></div>${cropPreview}<label class="mini-label">${cropPreview?'Разпознат текст':'Въпрос'}</label><textarea class="question-edit" rows="2" data-card-field="q" data-card-index="${index}">${esc(q.q)}</textarea>${answer}<div class="generated-explain"><span>Обяснение</span><textarea rows="2" data-card-field="e" data-card-index="${index}" placeholder="Кратко обяснение…">${esc(q.e)}</textarea></div></article>`;
+    const cropPreview=hasQuestionCrop(q)?`<div class="generated-crop"><div class="generated-crop-head"><strong>Изрязано изображение</strong><span>${esc(q.sourceImageName||'качена снимка')}</span></div><img src="${q.crop}" alt="Изрязан въпрос ${esc(q.number||index+1)}"></div>`:'';
+    const answerLabels={verified:'Проверени верни отговори',workbook:'Отговори от сборника',ai:'AI предложение',ambiguous:'Отговорът е нееднозначен',unavailable:'Няма разпознат отговор',manual:'Проверено ръчно'};
+    const reviewMeta=q.workbookSource?`<div class="workbook-review-meta"><span class="workbook-answer-source source-${esc(q.answerSource||'unavailable')}">${esc(answerLabels[q.answerSource]||'Провери отговора')}</span>${q.answerWarning?`<p>${esc(q.answerWarning)}</p>`:''}${cropPreview?'':`<p>Не е намерена ясна граница за изрязване; провери текста и източника.</p>`}</div>`:'';
+    const questionNumber=q.workbookSource?`<label class="mini-label" for="source-question-${index}">Номер в сборника</label><input id="source-question-${index}" class="workbook-number-edit" type="number" min="1" step="1" value="${esc(q.sourceQuestionNumber||q.number||index+1)}" data-card-field="sourceQuestionNumber" data-card-index="${index}">`:'';
+    const manualReview=q.workbookSource?`<label class="workbook-confirm-row"><input type="checkbox" data-card-reviewed="${index}" ${q.reviewedManually?'checked':''}><span><strong>Потвърждавам отговора</strong><small>Проверих условието и избрания отговор. AI предложенията не се маркират като проверени автоматично.</small></span></label>`:'';
+    return `<article class="generated-card" data-generated-card="${index}"><div class="generated-card-top"><div class="generated-card-meta"><span class="type-pill">${esc(TYPE_LABELS[q.type]||'Карта')}</span><span class="question-index">Въпрос ${esc(q.sourceQuestionNumber||q.number||index+1)}</span></div><button class="delete-card" type="button" data-delete-card="${index}">Премахни</button></div>${reviewMeta}${cropPreview}${questionNumber}<label class="mini-label">${cropPreview?'Разпознат текст':'Въпрос'}</label><textarea class="question-edit" rows="2" data-card-field="q" data-card-index="${index}">${esc(q.q)}</textarea>${answer}${manualReview}<div class="generated-explain"><span>Обяснение</span><textarea rows="2" data-card-field="e" data-card-index="${index}" placeholder="Кратко обяснение…">${esc(q.e)}</textarea></div></article>`;
   }
 
   function renderGenerated(){
     const list=document.getElementById('generatedList');
     document.getElementById('reviewCount').textContent=`${createState.generated.length} ${createState.generated.length===1?'карта':'карти'}`;
     list.innerHTML=createState.generated.map(generatedEditor).join('');
+    const title=document.getElementById('createReviewTitle'),subtitle=document.getElementById('createReviewSubtitle');if(title)title.textContent=isWorkbookFlow()?'Провери задачите и отговорите':'Провери комплекта';if(subtitle)subtitle.textContent=isWorkbookFlow()?'Прегледай изрязването, поправи разпознатия текст и провери източника на всеки отговор.':'Редактирай въпросите, ако искаш, преди да ги запазиш.';
+    updateWorkbookReviewStatus();
   }
   function saveDeck(){
     if(!createState.generated.length){toast('Няма карти за запазване.');return;}
+    if(isWorkbookFlow()){
+      const {remaining,numberConflicts}=workbookReviewCounts();if(remaining){toast(`Преди запазване потвърди правилния отговор на още ${remaining} ${remaining===1?'задача':'задачи'}.`);document.querySelector('[data-card-reviewed]:not(:checked)')?.scrollIntoView({behavior:'smooth',block:'center'});return;}
+      if(numberConflicts.size){toast('Поправи повторените или невалидните номера в сборника преди запазване.');document.querySelector('.workbook-number-edit')?.scrollIntoView({behavior:'smooth',block:'center'});return;}
+      const invalid=createState.generated.findIndex(q=>!hasWorkbookAnswer(q));if(invalid>=0){toast(`Въпрос ${createState.generated[invalid].sourceQuestionNumber||invalid+1} няма правилен отговор. Поправи го преди запазване.`);return;}
+    }
     const name=document.getElementById('deckName').value.trim()||sourceTitle()||'Нов комплект';
     state=loadState();const now=new Date().toISOString(),deckId=`deck-${Date.now()}`;
-    const cards=createState.generated.map((q,idx)=>({...q,number:Number(q.sourceQuestionNumber||q.number||idx+1),id:`c${Date.now()}-${idx}`,subject:createState.subject,source:'ZNAYA AI',studyMode:createState.studyMode,createdAt:now}));
-    const deck={id:deckId,name,subject:createState.subject,source:'ZNAYA AI',studyMode:createState.studyMode,createdAt:now,updatedAt:now,cards:JSON.parse(JSON.stringify(cards))};
+    const cards=createState.generated.map((q,idx)=>({...q,number:Number(q.sourceQuestionNumber||q.number||idx+1),id:`c${Date.now()}-${idx}`,subject:createState.subject,source:q.source||'ZNAYA AI',studyMode:createState.studyMode,createdAt:now}));
+    const deck={id:deckId,name,subject:createState.subject,source:cards.every(c=>c.workbookSource)?'ZNAYA · Сборник':(cards.every(c=>c.source==='ZNAYA · Тренировъчни задачи')?'ZNAYA · Тренировъчни задачи':'ZNAYA AI'),studyMode:createState.studyMode,createdAt:now,updatedAt:now,cards:JSON.parse(JSON.stringify(cards))};
     state.deck=JSON.parse(JSON.stringify(cards));state.currentDeckId=deckId;state.currentDeckName=name;state.deckLibrary=Array.isArray(state.deckLibrary)?state.deckLibrary:[];state.deckLibrary.unshift(deck);state.mistakes=state.mistakes&&typeof state.mistakes==='object'?state.mistakes:{};cards.forEach(c=>{if(state.mistakes[c.id]===undefined)state.mistakes[c.id]=0;});
     if(!saveState()){toast('Комплектът не беше запазен. Изрязаните изображения може да са запълнили локалното хранилище.');return;}
     resetCreate({keepSubject:true});go('library');toast(`„${name}“ е добавен в библиотеката.`);
@@ -694,13 +849,27 @@
   ['dragleave','dragend'].forEach(ev=>dropzone.addEventListener(ev,e=>{e.preventDefault();dropzone.classList.remove('drag');}));
   dropzone.addEventListener('drop',e=>{e.preventDefault();dropzone.classList.remove('drag');addFiles(e.dataTransfer?.files||[]);});
 
+  document.querySelectorAll('[data-workbook-slot]').forEach(slotEl=>{
+    const slot=slotEl.dataset.workbookSlot,input=document.getElementById(workbookInputIds[slot]),drop=slotEl.querySelector('[data-workbook-drop]');
+    drop.addEventListener('click',()=>input.click());input.addEventListener('change',e=>{addWorkbookFiles(slot,e.target.files);e.target.value='';});
+    ['dragenter','dragover'].forEach(eventName=>drop.addEventListener(eventName,e=>{e.preventDefault();drop.classList.add('drag');}));
+    ['dragleave','dragend'].forEach(eventName=>drop.addEventListener(eventName,e=>{e.preventDefault();drop.classList.remove('drag');}));
+    drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('drag');addWorkbookFiles(slot,e.dataTransfer?.files||[]);});
+  });
+
   document.getElementById('generatedList').addEventListener('input',e=>{
     const idx=Number(e.target.dataset.cardIndex);if(!Number.isInteger(idx)||!createState.generated[idx])return;
     if(e.target.dataset.cardField)createState.generated[idx][e.target.dataset.cardField]=e.target.value;
     if(e.target.dataset.optionIndex!==undefined){createState.generated[idx].o[Number(e.target.dataset.optionIndex)]=e.target.value;}
     if(e.target.dataset.cardMatchSide){const side=e.target.dataset.cardMatchSide,item=Number(e.target.dataset.matchItemIndex);createState.generated[idx][side]=Array.isArray(createState.generated[idx][side])?createState.generated[idx][side]:[];createState.generated[idx][side][item]=e.target.value;}
+    if(isWorkbookFlow()&&e.target.type!=='checkbox'&&createState.generated[idx].reviewedManually){setManualWorkbookReview(createState.generated[idx],false);const check=e.target.closest('[data-generated-card]')?.querySelector('[data-card-reviewed]');if(check)check.checked=false;}
+    if(isWorkbookFlow())updateWorkbookReviewStatus();
   });
-  document.getElementById('generatedList').addEventListener('change',e=>{const idx=Number(e.target.dataset.cardA);if(Number.isInteger(idx)&&createState.generated[idx])createState.generated[idx].a=e.target.value;});
+  document.getElementById('generatedList').addEventListener('change',e=>{
+    const reviewedIndex=Number(e.target.dataset.cardReviewed);
+    if(Number.isInteger(reviewedIndex)&&createState.generated[reviewedIndex]){const q=createState.generated[reviewedIndex];if(e.target.checked&&!hasWorkbookAnswer(q)){e.target.checked=false;toast('Поправи текста и посочи правилен отговор, преди да потвърдиш задачата.');return;}setManualWorkbookReview(q,e.target.checked);updateWorkbookReviewStatus();renderGenerated();return;}
+    const idx=Number(e.target.dataset.cardA);if(Number.isInteger(idx)&&createState.generated[idx]){createState.generated[idx].a=e.target.value;if(isWorkbookFlow()&&createState.generated[idx].reviewedManually){setManualWorkbookReview(createState.generated[idx],false);const check=e.target.closest('[data-generated-card]')?.querySelector('[data-card-reviewed]');if(check)check.checked=false;}if(isWorkbookFlow())updateWorkbookReviewStatus();}
+  });
   document.getElementById('generatedList').addEventListener('click',e=>{const btn=e.target.closest('[data-delete-card]');if(!btn)return;createState.generated.splice(Number(btn.dataset.deleteCard),1);renderGenerated();});
 
   document.getElementById('libraryCreate').addEventListener('click',()=>openCreate());
@@ -723,7 +892,13 @@
   document.getElementById('editCards').addEventListener('input',e=>{const d=libraryState.editDraft;if(!d)return;const idx=Number(e.target.dataset.editIndex);if(Number.isInteger(idx)&&d.cards[idx]&&e.target.dataset.editField)d.cards[idx][e.target.dataset.editField]=e.target.value;const opt=e.target.dataset.editOption;if(opt){const [ci,oi]=opt.split(':').map(Number);if(d.cards[ci]){d.cards[ci].o=d.cards[ci].o||[];d.cards[ci].o[oi]=e.target.value;}}if(Number.isInteger(idx)&&d.cards[idx]&&e.target.dataset.editMatchSide){const side=e.target.dataset.editMatchSide,item=Number(e.target.dataset.editMatchItem);d.cards[idx][side]=Array.isArray(d.cards[idx][side])?d.cards[idx][side]:[];d.cards[idx][side][item]=e.target.value;}});document.getElementById('editCards').addEventListener('change',e=>{const idx=Number(e.target.dataset.editA);if(Number.isInteger(idx)&&libraryState.editDraft?.cards?.[idx])libraryState.editDraft.cards[idx].a=e.target.value;});document.getElementById('editCards').addEventListener('click',e=>{const b=e.target.closest('[data-edit-remove]');if(!b||!libraryState.editDraft)return;libraryState.editDraft.cards.splice(Number(b.dataset.editRemove),1);renderEditCards();});
   const closeConfirm=()=>{const b=document.getElementById('confirmBackdrop');b.classList.remove('open');b.setAttribute('aria-hidden','true');b.hidden=true;};
   document.getElementById('confirmCancel').addEventListener('click',closeConfirm);document.getElementById('confirmDelete').addEventListener('click',deleteOpenDeck);document.getElementById('confirmBackdrop').addEventListener('click',e=>{if(e.target===e.currentTarget)closeConfirm();});
-  document.getElementById('studyShell').addEventListener('click',e=>{if(e.target.closest('[data-study-return]')||e.target.closest('[data-study-library]')){go(studyState.returnView||'library');return;}if(e.target.closest('[data-study-review-again]')){startReview(studyState.reviewSubject||'all');return;}if(e.target.closest('[data-study-repeat]')){studyState.index=0;studyState.known=0;studyState.unknown=0;resetStudyCardState();renderStudy();return;}const opt=e.target.closest('[data-study-option]');if(opt){studyState.selected=opt.dataset.studyOption;renderStudy();return;}const ml=e.target.closest('[data-match-left]');if(ml&&!studyState.matchChecked){studyState.activeMatch=Number(ml.dataset.matchLeft);renderStudy();return;}const mr=e.target.closest('[data-match-right]');if(mr&&!studyState.matchChecked){if(studyState.activeMatch===null){toast('Първо избери елемент от лявата колона.');return;}const ri=Number(mr.dataset.matchRight);Object.keys(studyState.matchMap).forEach(k=>{if(Number(studyState.matchMap[k])===ri)delete studyState.matchMap[k];});studyState.matchMap[studyState.activeMatch]=ri;const card=currentStudyCard(),left=cleanMatchItems(card?.matchLeft);studyState.activeMatch=left.findIndex((_,i)=>studyState.matchMap[i]===undefined);if(studyState.activeMatch<0)studyState.activeMatch=null;renderStudy();return;}if(e.target.closest('[data-match-reset]')){studyState.matchMap={};studyState.activeMatch=null;studyState.matchChecked=false;studyState.matchResult=null;renderStudy();return;}if(e.target.closest('[data-match-check]')){const card=currentStudyCard(),left=cleanMatchItems(card?.matchLeft);if(Object.keys(studyState.matchMap).length<left.length){toast('Свържи всички елементи преди проверката.');return;}studyState.matchChecked=true;renderStudy();return;}if(e.target.closest('[data-study-match-next]')){rateStudy(!!studyState.matchResult?.correct);return;}if(e.target.closest('[data-study-reveal]')){studyState.revealed=true;renderStudy();return;}const rate=e.target.closest('[data-study-rate]');if(rate)rateStudy(rate.dataset.studyRate==='yes');});
+  document.getElementById('studyShell').addEventListener('input',e=>{if(e.target.matches('[data-math-input]'))studyState.mathInput=e.target.value;});
+  document.getElementById('studyShell').addEventListener('click',e=>{
+    if(e.target.closest('[data-math-check]')){const c=currentStudyCard();const result=window.ZNAYAMath.check(studyState.mathInput,c.answer);if(result===null){toast('Въведи числов отговор в посочения формат.');return;}studyState.mathResult=result;studyState.revealed=true;renderStudy();return;}
+    if(e.target.closest('[data-math-step]')){studyState.mathSteps++;renderStudy();return;}
+    if(e.target.closest('[data-math-solution]')){studyState.revealed=true;studyState.mathResult='shown';renderStudy();return;}
+    if(e.target.closest('[data-math-next]')){rateStudy(studyState.mathResult===true);return;}
+if(e.target.closest('[data-study-return]')||e.target.closest('[data-study-library]')){go(studyState.returnView||'library');return;}if(e.target.closest('[data-study-review-again]')){startReview(studyState.reviewSubject||'all');return;}if(e.target.closest('[data-study-repeat]')){studyState.index=0;studyState.known=0;studyState.unknown=0;resetStudyCardState();renderStudy();return;}const opt=e.target.closest('[data-study-option]');if(opt){studyState.selected=opt.dataset.studyOption;renderStudy();return;}const ml=e.target.closest('[data-match-left]');if(ml&&!studyState.matchChecked){studyState.activeMatch=Number(ml.dataset.matchLeft);renderStudy();return;}const mr=e.target.closest('[data-match-right]');if(mr&&!studyState.matchChecked){if(studyState.activeMatch===null){toast('Първо избери елемент от лявата колона.');return;}const ri=Number(mr.dataset.matchRight);Object.keys(studyState.matchMap).forEach(k=>{if(Number(studyState.matchMap[k])===ri)delete studyState.matchMap[k];});studyState.matchMap[studyState.activeMatch]=ri;const card=currentStudyCard(),left=cleanMatchItems(card?.matchLeft);studyState.activeMatch=left.findIndex((_,i)=>studyState.matchMap[i]===undefined);if(studyState.activeMatch<0)studyState.activeMatch=null;renderStudy();return;}if(e.target.closest('[data-match-reset]')){studyState.matchMap={};studyState.activeMatch=null;studyState.matchChecked=false;studyState.matchResult=null;renderStudy();return;}if(e.target.closest('[data-match-check]')){const card=currentStudyCard(),left=cleanMatchItems(card?.matchLeft);if(Object.keys(studyState.matchMap).length<left.length){toast('Свържи всички елементи преди проверката.');return;}studyState.matchChecked=true;renderStudy();return;}if(e.target.closest('[data-study-match-next]')){rateStudy(!!studyState.matchResult?.correct);return;}if(e.target.closest('[data-study-reveal]')){studyState.revealed=true;renderStudy();return;}const rate=e.target.closest('[data-study-rate]');if(rate)rateStudy(rate.dataset.studyRate==='yes');});
   document.querySelectorAll('[data-settings-tab]').forEach(btn=>btn.addEventListener('click',()=>{const tab=btn.dataset.settingsTab;document.querySelectorAll('[data-settings-tab]').forEach(x=>x.classList.toggle('active',x===btn));document.querySelectorAll('[data-settings-panel]').forEach(x=>x.classList.toggle('active',x.dataset.settingsPanel===tab));}));
   document.getElementById('saveLearningSettings').addEventListener('click',saveLearningSettings);
   document.getElementById('saveAiSettings').addEventListener('click',saveAiSettings);
@@ -748,6 +923,7 @@
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(document.getElementById('dataConfirmBackdrop').classList.contains('open'))closeDataConfirm();else if(document.getElementById('confirmBackdrop').classList.contains('open'))closeConfirm();else if(document.getElementById('editBackdrop').classList.contains('open'))closeDeckEditor();else if(document.getElementById('deckBackdrop').classList.contains('open'))closeDeckDetail();}});
 
   window.addEventListener('unhandledrejection',e=>{const msg=String(e.reason?.message||e.reason||'');if(msg&&!/auth_window_closed|cancel/i.test(msg)){console.error('ZNAYA unhandled rejection',e.reason);}});
+  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('multiDeckBackdrop')?.hidden)closeMultiDeckPicker();});
   initTheme();
   document.getElementById('themeToggle')?.addEventListener('click',()=>{
     try{applyTheme(currentTheme()==='dark'?'light':'dark');}
@@ -758,5 +934,4 @@
 })();
 
 
-  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('multiDeckBackdrop')?.hidden)closeMultiDeckPicker();});
 if('serviceWorker' in navigator&&!window.ZNAYA_PREVIEW_MODE){window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));}

@@ -12,7 +12,7 @@
   
   <link rel="apple-touch-icon" sizes="192x192" href="./assets/znaya-192.png">
   <link rel="manifest" href="./manifest.json">
-  <link rel="stylesheet" href="./app.css?v=public-multi-deck-button-fix">
+  <link rel="stylesheet" href="./app.css?v=workbook-stage3-2">
 
   <style id="znaya-critical-overlays">
     [hidden]{display:none!important}
@@ -229,8 +229,38 @@
                     <span class="material-kind-copy"><strong>Тестови задачи</strong><small>Запазва въпросите, опциите и оригиналната им номерация</small></span>
                     <span class="material-kind-check">✓</span>
                   </button>
+                  <button class="material-kind" type="button" data-material-mode="workbook" role="radio" aria-checked="false">
+                    <span class="material-kind-icon">▣</span>
+                    <span class="material-kind-copy"><strong>Сборник + отговори</strong><small>Отделно качване на задачи и два вида отговори</small></span>
+                    <span class="material-kind-check">✓</span>
+                  </button>
                 </div>
                 <p class="field-hint" id="materialModeHint">За учебен материал можеш да зададеш брой въпроси и трудност на следващата стъпка.</p>
+              </div>
+              <div id="workbookUploadBlock" class="workbook-upload-block hidden">
+                <p class="workbook-intro">Качи страниците в отделните полета. Само снимките със задачи ще бъдат източник на въпроси. Снимките се пазят в текущия екран и трябва да се изберат отново след обновяване на страницата.</p>
+                <div class="workbook-slots">
+                  <section class="workbook-slot" data-workbook-slot="exercises">
+                    <input class="workbook-input" id="workbookExercises" type="file" multiple accept="image/png,image/jpeg,image/webp" hidden>
+                    <div class="workbook-slot-head"><div><h3>Страници със задачи <span class="required-mark">Задължително</span></h3><p>Снимки на условията и опциите за отговор.</p></div><span class="workbook-count" data-workbook-count="exercises">0 / 15</span></div>
+                    <button class="workbook-dropzone" type="button" data-workbook-drop="exercises"><span class="dropzone-mark">↥</span><strong>Пусни снимки тук или избери файлове</strong><small>PNG, JPG или WEBP · до 15 снимки · максимум 20 MB на снимка</small></button>
+                    <div class="workbook-file-list" data-workbook-list="exercises"></div>
+                  </section>
+                  <section class="workbook-slot" data-workbook-slot="workbookAnswers">
+                    <input class="workbook-input" id="workbookAnswers" type="file" multiple accept="image/png,image/jpeg,image/webp" hidden>
+                    <div class="workbook-slot-head"><div><h3>Отговори от сборника <span>По желание</span></h3><p>Как са дадени отговорите в самия сборник.</p></div><span class="workbook-count" data-workbook-count="workbookAnswers">0 / 15</span></div>
+                    <button class="workbook-dropzone" type="button" data-workbook-drop="workbookAnswers"><span class="dropzone-mark">↥</span><strong>Пусни снимки тук или избери файлове</strong><small>PNG, JPG или WEBP · до 15 снимки · максимум 20 MB на снимка</small></button>
+                    <div class="workbook-file-list" data-workbook-list="workbookAnswers"></div>
+                  </section>
+                  <section class="workbook-slot" data-workbook-slot="verifiedAnswers">
+                    <input class="workbook-input" id="workbookVerifiedAnswers" type="file" multiple accept="image/png,image/jpeg,image/webp" hidden>
+                    <div class="workbook-slot-head"><div><h3>Проверени верни отговори <span>По желание</span></h3><p>Отделен ключ или коригирани верни отговори.</p></div><span class="workbook-count" data-workbook-count="verifiedAnswers">0 / 15</span></div>
+                    <button class="workbook-dropzone" type="button" data-workbook-drop="verifiedAnswers"><span class="dropzone-mark">↥</span><strong>Пусни снимки тук или избери файлове</strong><small>PNG, JPG или WEBP · до 15 снимки · максимум 20 MB на снимка</small></button>
+                    <div class="workbook-file-list" data-workbook-list="verifiedAnswers"></div>
+                  </section>
+                </div>
+                <label class="field-label compact" for="workbookTopic">Име на темата <span>по желание</span></label>
+                <input class="field-input" id="workbookTopic" placeholder="Напр. Линейна алгебра · задачи 1–20">
               </div>
               <div id="materialTextBlock">
                 <div class="paste-divider"><span>или</span></div>
@@ -251,7 +281,8 @@
                   <div class="setup-head"><div><h2>Предмет</h2><p>Избери категорията на материала.</p></div></div>
                   <div class="subject-picker" id="createSubjectPicker"></div>
                 </div>
-                <div class="setup-section">
+                <div class="workbook-stage-notice hidden" id="workbookStageNotice" role="status"><strong>Етап 2: разпознай задачите и свържи отговорите.</strong><p>Ще използваме само страниците със задачи за въпросите. Ключовете ще се разчитат отделно; проверените верни отговори имат предимство пред отговорите от сборника. Резултатите ще можеш да прегледаш и поправиш, преди да запазиш комплекта.</p></div>
+                <div class="setup-section" id="studyModeSection">
                   <div class="setup-head"><div><h2>Как искаш да учиш?</h2><p>Избери основния начин, по който ZNAYA да подготви комплекта.</p></div></div>
                   <div class="mode-picker">
                     <button class="mode-card active" type="button" data-study-mode="cards"><span class="mode-glyph">▤</span><strong>Карти</strong><small>За разбиране и запаметяване</small></button>
@@ -283,9 +314,10 @@
 
             <div class="review-workspace hidden" id="reviewWorkspace">
               <div class="review-top">
-                <div><span class="create-kicker">Готово за преглед</span><h2>Провери комплекта</h2><p>Редактирай въпросите, ако искаш, преди да ги запазиш.</p></div>
+                <div><span class="create-kicker">Готово за преглед</span><h2 id="createReviewTitle">Провери комплекта</h2><p id="createReviewSubtitle">Редактирай въпросите, ако искаш, преди да ги запазиш.</p></div>
                 <div class="review-count" id="reviewCount">0 карти</div>
               </div>
+              <div class="workbook-review-status hidden" id="workbookReviewStatus" role="status" aria-live="polite"></div>
               <div class="deck-name-row"><label class="field-label" for="deckName">Име на комплекта</label><input class="field-input" id="deckName"></div>
               <div class="generated-list" id="generatedList"></div>
               <div class="create-footer"><button class="secondary-button" type="button" id="regenerateButton">↻ Генерирай отново</button><button class="primary-button create-next" type="button" id="saveDeckButton">Запази комплекта</button></div>
@@ -514,7 +546,8 @@
 <script>
 window.ZNAYAPuterReady=window.ZNAYAPuterReady||new Promise((resolve)=>{const s=document.createElement('script');s.src='https://js.puter.com/v2/';s.async=true;s.onload=()=>resolve(true);s.onerror=()=>resolve(false);document.head.appendChild(s);});
 </script>
-<script src="./znaya-ai.js?v=public-multi-deck-button-fix" defer></script>
-<script src="./app.js?v=public-multi-deck-button-fix" defer></script>
+<script src="./znaya-ai.js?v=higher-math-1" defer></script>
+<script src="./znaya-math.js?v=higher-math-1" defer></script>
+<script src="./app.js?v=workbook-stage3-2" defer></script>
 </body>
 </html>

@@ -12,7 +12,7 @@
   const schema={
     type:'object',additionalProperties:false,properties:{questions:{type:'array',items:{
       type:'object',additionalProperties:false,properties:{
-        type:{type:'string',enum:['mcq','open','yesno','combo','match']},number:{type:'integer'},q:{type:'string'},
+        type:{type:'string',enum:['mcq','open','yesno','combo','match','matrix','determinant','linear','steps']},number:{type:'integer'},q:{type:'string'},
         o:{type:'array',items:{type:'string'},minItems:0,maxItems:4},a:{type:'string',enum:['A','B','C','D','']},answer:{type:'string'},
         subpoints:{type:'array',items:{type:'string'},maxItems:8},comboOptions:{type:'array',items:{type:'string'},maxItems:12},
         comboAnswer:{type:'string'},matchLeft:{type:'array',items:{type:'string'},maxItems:8},matchRight:{type:'array',items:{type:'string'},maxItems:8},
@@ -21,7 +21,7 @@
     }}},required:['questions']
   };
 
-  const subjectLabel=s=>({biology:'Биология',chemistry:'Химия','history-law':'История на държавата и правото','theory-law':'Обща теория на правото','human-action':'Човешко действие (икономика)',law:'Обща теория на правото'}[s]||'Предмет');
+  const subjectLabel=s=>({'higher-math':'Висша математика',biology:'Биология',chemistry:'Химия','history-law':'История на държавата и правото','theory-law':'Обща теория на правото','human-action':'Човешко действие (икономика)',law:'Обща теория на правото'}[s]||'Предмет');
 
   function stateSettings(){
     const s=window.ZNAYA_STATE?.settings||{};
@@ -125,8 +125,9 @@
     const imageRule=list.length
       ? `За всяка карта, която идва от конкретен качен файл, попълни sourceImageIndex с нулевия индекс на файла в реда на качване (първият файл е 0) и sourceImageName с ТОЧНОТО име на този файл. Ако картата не е директно въпрос от конкретен файл, използвай sourceImageIndex=-1 и sourceImageName="".`
       : `За всички карти използвай sourceImageIndex=-1 и sourceImageName="".`;
-    const learningStyle=exerciseMode?'Не променяй вида на оригиналните задачи: въпрос с варианти остава mcq, Да/Не остава yesno, свързване остава match, а свободен отговор остава open.':styleInstruction(studyMode);
-    return `Ти си преподавател по ${subjectLabel(subject)} в ZNAYA. ${countRule} Тема: ${topic||'изведи я от материала'}. ${exerciseMode?'Трудността и броят въпроси се определят от самия качен тест.':`Трудност: ${levels[difficulty]||'средно'}.`} ${learningStyle} Всеки въпрос да проверява отделно знание и да няма дублиране. Ако материалът е тест/упражнение, запази оригиналния текст, опциите и номерацията максимално точно. За open попълни answer; за mcq попълни o и a; за yesno answer е само Да/Не; за match ЗАДЪЛЖИТЕЛНО попълни matchLeft и matchRight с еднакъв брой от 2 до 8 непразни елемента и matchAnswer във формат A:1; B:3; C:2. Всеки елемент отдясно трябва да се използва точно веднъж. При match не подреждай нарочно двойките в очевидна последователност A:1; B:2; C:3; D:4, освен ако това естествено следва от материала; интерфейсът допълнително разбърква дясната колона при учене. Полето e да е кратко учебно обяснение, а topic — конкретната подтема. За неизползваните полета използвай празен стринг или празен масив. ${imageRule} ${sourceRule}`;
+    const learningStyle=exerciseMode?'Не променяй вида на оригиналните задачи: въпрос с варианти остава mcq, Да/Не остава yesno, свързване остава match, а свободен отговор остава open. За mcq запази вариантите в отпечатания ред; вътрешният a е A/B/C/D по реда на вариантите, а интерфейсът ги показва като а), б), в), г). Не превръщай буквите на вариантите в номера 1, 2, 3, 4.':styleInstruction(studyMode);
+    const mathRule=subject==='higher-math' ? 'За Висша математика предпочитай matrix (размерност, елемент, операции, транспониране, обратна матрица), determinant (числова детерминанта), linear (система с единствено числово решение), steps (символно решение, доказателство, несъвместима/неопределена система). Числовият answer е само JSON: число, вектор [x1,x2,x3] или правоъгълна матрица [[1,2],[3,4]]. Използвай десетични числа в JSON, никога формули или дроби в него. В q изписвай всички матрици по редове, размери, операции и реда на неизвестните. За steps answer е текст. В e дай подробни стъпки, всяка на нов ред: метод, пресмятане, резултат и проверка. Провери A*inverse(A)=I и заместването в системата. Ако операцията е невъзможна, използвай steps и обясни размерите/нулевата детерминанта. Символни параметри, тригонометрия и уравнения det(A(x))=0 са steps. Не представяй числова апроксимация като точно символно решение. При качен лист създавай отделна карта за всяка подточка, с всички необходими данни; запази номера на основната задача. При нечетливи данни поискай проверка, не измисляй числа. Тези правила имат предимство пред общите правила за стил и кратко e.' : '';
+    return `${mathRule} Ти си преподавател по ${subjectLabel(subject)} в ZNAYA. ${countRule} Тема: ${topic||'изведи я от материала'}. ${exerciseMode?'Трудността и броят въпроси се определят от самия качен тест.':`Трудност: ${levels[difficulty]||'средно'}.`} ${learningStyle} Всеки въпрос да проверява отделно знание и да няма дублиране. Ако материалът е тест/упражнение, запази оригиналния текст, опциите и номерацията максимално точно. За open попълни answer; за mcq попълни o и a; за yesno answer е само Да/Не; за match ЗАДЪЛЖИТЕЛНО попълни matchLeft и matchRight с еднакъв брой от 2 до 8 непразни елемента и matchAnswer във формат A:1; B:3; C:2. Всеки елемент отдясно трябва да се използва точно веднъж. При match не подреждай нарочно двойките в очевидна последователност A:1; B:2; C:3; D:4, освен ако това естествено следва от материала; интерфейсът допълнително разбърква дясната колона при учене. Полето e да е кратко учебно обяснение, а topic — конкретната подтема. За неизползваните полета използвай празен стринг или празен масив. ${imageRule} ${sourceRule}`;
   }
 
   async function puterGenerateMaterial(args){
